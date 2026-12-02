@@ -232,6 +232,39 @@
 **‏ראיה:** `src/rag/evals/red_team.py`.
 </details>
 
+<details><summary><b>‏ה3. (שאלת המשך) ה-CD שלך בלי מפתח, ו-WIF מוגבל לריפו שלך. זה אומר שאי אפשר לפרוס קוד זר?</b></summary>
+
+**‏תשובה:** לא. מצאתי אצלי בדיוק את הפרצה הזאת בסקירת אבטחה.
+
+**‏מה היה שבור.** ה-deploy רץ ב-`workflow_run` אחרי ש-CI הצליח, עם הסינון `branches: [main]`. אבל הסינון הזה בודק רק את **שם** הענף. ה-CI רץ גם על `pull_request`, כולל PR מ-fork. אז תוקף עושה fork, פותח ענף שנקרא `main`, ושולח PR. ה-CI רץ ועובר, הסינון רואה "main", וה-deploy מתחיל.
+
+**‏למה WIF לא עצר את זה.** ‏`workflow_run` רץ **בריפו שלי**, מהקובץ שב-main שלי, עם `id-token: write`. האסימון ש-GitHub מנפיק אומר `repository: idosi/rag-in-production`, אז התנאי ב-Google (`attribute-condition`) מאשר אותו. התנאי מגן מפני ריפו **אחר** שמבקש אסימון, לא מפני הריפו שלי שמריץ קוד של מישהו אחר. וה-job עושה `checkout` ל-`head_sha`, שהוא ה-commit של התוקף. משם התוקף מריץ את ה-Dockerfile, את ה-Makefile ואת `scripts/smoke.sh` שלו, כשה-gcloud כבר מחובר בזהות ה-deployer: פריסה של כל image ל-`rag-api`, ושירות שרץ בזהות שיש לה גישה לסודות (מפתח Claude, ‏DB). זה דפוס מוכר בשם "pwn request".
+
+**‏התיקון.** שורה בתנאי של ה-job: לפרוס רק אם ה-CI היה `push` (לא PR), ורק אם ה-commit בא מהריפו שלי (לא מ-fork):
+<div dir="ltr">
+
+```yaml
+if: >-
+  github.event.workflow_run.conclusion == 'success' &&
+  github.event.workflow_run.event == 'push' &&
+  github.event.workflow_run.head_repository.full_name == github.repository
+```
+</div>
+
+‏ויש טסט (`test_cd_never_deploys_a_pull_request_or_a_fork`), כדי שאף אחד לא ימחק את התנאי בטעות.
+
+**‏הגנות נוספות (שכבות):**
+- ‏**תנאי WIF הדוק יותר:** לא רק הריפו, אלא גם `assertion.ref=='refs/heads/main'` ו-`assertion.workflow_ref` של `deploy.yml` בלבד. שים לב: זה לבד **לא** היה סוגר את הפרצה הזאת, כי הריצה הפגיעה מגיעה בדיוק מהקובץ הזה ב-main. הוא סוגר workflows וענפים אחרים.
+- ‏**‏GitHub Environment `production`** עם reviewer שחייב לאשר כל פריסה, ובתנאי ה-WIF `assertion.environment=='production'`. כאן אדם רואה איזה commit עומד לצאת.
+- ‏**‏GitHub כבר מעכב** הרצת workflows של PR מ-fork של תורם חדש עד אישור ידני. זו לא הגנה: מספיק PR תמים אחד שהתקבל.
+- ‏**‏pin של actions ל-SHA:** צד שלישי שרץ עם אסימון הגישה. tag כמו `@v2` אפשר להזיז, ‏SHA לא.
+- ‏**‏least privilege:** ה-deployer יכול לפרוס ולדחוף images, ולא לקרוא סודות ישירות. זה מקטין נזק אבל לא מונע אותו, כי פריסה בזהות `rag-api` כבר נותנת גישה לסודות. לכן השער הוא התנאי על ה-job, לא ההרשאות.
+
+**‏הלקח:** "אין סוד שמור" ו-"רק הריפו שלי" זה לא אותו דבר כמו "רק הקוד שלי". צריך לשאול גם **איזה קוד** רץ עם הזהות, לא רק **איזה ריפו** ביקש אותה.
+
+**‏ראיה:** `.github/workflows/deploy.yml`, ‏[03ו](03f-cd.md).
+</details>
+
 ---
 
 ## ‏חלק ו: שאלות התנהגות (behavioral)
