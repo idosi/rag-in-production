@@ -97,6 +97,7 @@ gcloud iam service-accounts add-iam-policy-binding rag-api@$PROJECT.iam.gservice
 | ‏העברת תנועה הדרגתית (10%, אחר כך 100%) | ‏שירות אחד ומעט משתמשים. ה-smoke על ה-candidate מכסה את הסכנה העיקרית |
 | ‏הרצת ה-evals לפני פריסה | ‏עולה כסף (כ-3 דולר) ולא דטרמיניסטי. נכון לשינוי prompt או מודל, לא לכל commit |
 | ‏אישור ידני לפני פריסה (`environment` עם reviewers) | ‏שירות אישי. בחברה הייתי מוסיף לפרודקשן |
+| ‏תנאי WIF על `ref` ו-`workflow_ref`, ו-pin של actions ל-SHA | ‏המלצות מסקירת האבטחה. לא בוצעו עדיין (שינוי IAM בענן) |
 | ‏Terraform להגדרות ה-IAM | ‏פקודות `gcloud` מתועדות מספיקות לשירות אחד, ומוסיפים כשיש כמה סביבות |
 | ‏מיגרציות DB בצעד נפרד | ‏אין לנו כרגע. סכמה משתנה רק בדרך תואמת לאחור (3ד) |
 
@@ -120,6 +121,8 @@ gcloud iam service-accounts add-iam-policy-binding rag-api@$PROJECT.iam.gservice
 <details><summary><b>‏מה מגן על זהות ה-deployer מפני ריפו אחר?</b></summary>
 
 ‏שני דברים. התנאי על ה-provider (`attribute-condition`) דוחה אסימון שלא מהריפו שלנו עוד לפני ההחלפה. וה-binding (`workloadIdentityUser`) מוגבל ל-`principalSet` שמצביע על הריפו שלנו. אם נשכח את התנאי, כל ריפו ב-GitHub יכול לבקש להחליף אסימון, ולכן זו שורה שבודקים בסקירה.
+
+‏**אבל:** זה מגן מפני ריפו אחר, לא מפני קוד אחר שרץ בריפו שלנו. בסקירת אבטחה (דצמבר 2026) נמצא ש-PR מ-fork, מענף שנקרא `main`, עבר את `branches: [main]` והפעיל פריסה של הקוד שלו. התיקון: ה-job דורש גם `workflow_run.event == 'push'` וגם ש-`head_repository` הוא הריפו שלנו. הפירוט המלא ב-[07, שאלה ה3](07-interview-questions.md).
 </details>
 
 <details><summary><b>‏למה ה-deployer צריך `serviceAccountUser` על `rag-api`?</b></summary>
