@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     # SecretStr: the cloud URL contains the password. Printing settings shows ********.
     # Read it with .get_secret_value(); use dburl.redact() to log where we connect.
     database_url: SecretStr = SecretStr("postgresql://rag:rag@localhost:5432/rag")
+    # The API only READS the index; only `make ingest` writes it. DB_READ_ONLY=true makes
+    # the API open its connection read-only and skip schema changes at startup.
+    # In production pair it with a SELECT-only Postgres user in DATABASE_URL
+    # (scripts/db/create_api_reader.sql), so even a bug or an injected SQL string in the
+    # API cannot DELETE the index: least privilege at the database, not only in code.
+    db_read_only: bool = False
 
     # --- Corpus ---
     # Pinned to a release tag so the corpus never changes under our feet.

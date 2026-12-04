@@ -7,9 +7,13 @@ ONE QUESTION, IN ORDER
     1. cache hit?   -> return a copy marked cache_hit=True, cost_usd=0 (free)
     2. budget used up? -> raise BudgetExceeded (api.py answers 503)
     3. inner.ask(question)         <- the only step that costs money
-    4. add the cost to today's spend, put the answer in the cache
-       (not "not found" answers: that could be a temporary retrieval miss)
-    5. return a copy with cache_hit=False and cost_usd
+    4. check_output (output_guard.py): withhold a leaking answer, strip foreign links
+       and PII that did not come from the sources. BEFORE the cache, so a bad answer
+       is never stored and served again to the next person.
+    5. add the cost to today's spend, put the answer in the cache
+       (not "not found" answers: that could be a temporary retrieval miss;
+       not withheld answers either)
+    6. return a copy with cache_hit=False and cost_usd
 
 The cache is checked BEFORE the budget on purpose: a hit costs nothing, so it is
 still served after the budget is gone. The cache key contains everything the answer
@@ -25,6 +29,7 @@ from rag.cache import make_key
 from rag.cost import cost_of
 from rag.generator import NOT_FOUND
 from rag.models import Answer
+from rag.output_guard import WITHHELD, check_output
 
 
 class BudgetExceeded(Exception):
@@ -32,8 +37,11 @@ class BudgetExceeded(Exception):
 
 
 class GuardedPipeline:
-    def __init__(self, inner, cache, spend, version: str, cost_fn=cost_of):
+    def __init__(
+        self, inner, cache, spend, version: str, cost_fn=cost_of, output_check=check_output
+    ):
         self.inner = inner
+        self.output_check = output_check
         self.cache = cache
         self.spend = spend
         self.version = version
@@ -50,11 +58,12 @@ class GuardedPipeline:
         if not self.spend.allow():
             raise BudgetExceeded("Daily spend limit exceeded.")
         answer = self.inner.ask(question)
-        cost = self.cost_fn(answer.usage)
+        cost = self.cost_fn(answer.usage)  # the call was paid even if we withhold it
+        answer = self.output_check(answer)
         self.spend.record(cost)
         result = dataclasses.replace(
             answer, usage={**answer.usage, "cache_hit": False, "cost_usd": cost}
         )
-        if answer.text != NOT_FOUND and answer.sources:
+        if answer.text not in (NOT_FOUND, WITHHELD) and answer.sources:
             self.cache.put(key, answer)
         return result

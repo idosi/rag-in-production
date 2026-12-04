@@ -5,7 +5,8 @@
 #
 # What CI deliberately does NOT run: the evals (make eval-*). They call the paid
 # Claude API and take minutes. They run on demand, before changing the model, the
-# prompt or the retrieval settings.
+# prompt or the retrieval settings. The exception is the cheap prompt-injection red
+# team: redteam.yml runs it on pull requests that touch the prompt, model or guards.
 
 name: CI
 

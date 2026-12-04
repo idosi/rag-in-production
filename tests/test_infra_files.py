@@ -121,3 +121,12 @@ def test_cd_smoke_tests_the_candidate_before_any_traffic_moves():
         return next(i for i, s in enumerate(steps) if all(n in s for n in needles))
 
     assert first("--no-traffic") < first("smoke.sh", "candidate---") < first("--to-latest")
+
+
+def test_red_team_runs_only_on_prompt_model_or_guard_changes_with_read_only_token():
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "redteam.yml").read_text())
+    on = wf[True]  # YAML 1.1 reads the key `on` as boolean True
+    paths = on["pull_request"]["paths"]
+    assert "src/rag/generator.py" in paths and "src/rag/output_guard.py" in paths
+    assert wf["permissions"] == {"contents": "read"}
+    assert "pull_request_target" not in on  # would hand secrets to fork code
