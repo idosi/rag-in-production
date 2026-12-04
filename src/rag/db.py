@@ -78,7 +78,7 @@ CREATE INDEX IF NOT EXISTS chunks_tsv_gin ON chunks USING gin (tsv);
 """
 
 
-def connect(database_url: str) -> psycopg.Connection:
+def connect(database_url: str, read_only: bool = False) -> psycopg.Connection:
     """Open one connection to Postgres, ready to send and receive vectors.
 
     database_url looks like postgresql://user:password@host:5432/dbname
@@ -97,9 +97,17 @@ def connect(database_url: str) -> psycopg.Connection:
     require_tls(database_url)  # a remote database must force TLS (dburl.py)
     log.info("connecting to %s", redact(database_url))  # never the password
     conn = psycopg.connect(database_url, autocommit=True)
-    # The extension must exist before register_vector can look up the type.
     with conn.cursor() as cur:
-        cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        if read_only:
+            # Every statement on this connection now runs in a read-only transaction:
+            # INSERT/UPDATE/DELETE/DDL fail with "cannot execute ... in a read-only
+            # transaction". A safety net in code; the real wall is a SELECT-only user
+            # (scripts/db/create_api_reader.sql), which this setting cannot weaken.
+            # No CREATE EXTENSION either: a reader may not, and ingest made it already.
+            cur.execute("SET default_transaction_read_only = on")
+        else:
+            # The extension must exist before register_vector can look up the type.
+            cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
     register_vector(conn)  # teach psycopg to send/receive the vector type
     return conn
 

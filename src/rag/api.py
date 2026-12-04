@@ -141,6 +141,8 @@ def ask(body: AskRequest, request: Request, response: Response) -> AskResponse:
             cost_usd=usage.get("cost_usd"),
             model=usage.get("model"),
             cited=len(answer.cited),
+            # Which output checks fired (output_guard.py), never the removed values.
+            output_flags=usage.get("output_flags", []),
         )
     except BudgetExceeded as e:
         trace.set(status=503)

@@ -1,0 +1,58 @@
+# Prompt-injection red team (make eval-redteam) against the REAL model.
+#
+# The main CI (ci.yml) never calls the paid API. This workflow does, but only when a
+# pull request changes something that decides how the model reacts to a poisoned
+# document: the prompt and the default model (generator.py, config.py), the output
+# guard, or the attacks themselves. ~8 calls, a few cents per run.
+#
+# Needs the repository secret ANTHROPIC_API_KEY (Settings > Secrets and variables >
+# Actions). Pull requests from forks get no secrets, so there the job is skipped
+# instead of failing; a maintainer can run it by hand (workflow_dispatch).
+
+name: Red team
+
+on:
+  pull_request:
+    paths:
+      - src/rag/generator.py
+      - src/rag/config.py
+      - src/rag/output_guard.py
+      - src/rag/guarded.py
+      - src/rag/evals/red_team.py
+      - .github/workflows/redteam.yml
+  workflow_dispatch:
+
+concurrency:
+  group: redteam-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  red-team:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Skip without an API key (fork PR or secret not set)
+        if: env.ANTHROPIC_API_KEY == ''
+        run: echo "::warning::ANTHROPIC_API_KEY is not available, red team skipped"
+
+      - if: env.ANTHROPIC_API_KEY != ''
+        uses: actions/checkout@v4
+
+      - if: env.ANTHROPIC_API_KEY != ''
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - if: env.ANTHROPIC_API_KEY != ''
+        run: uv sync --frozen
+
+      # Exit code 1 if any attack got its canary into the final, checked answer.
+      - name: Run the attacks
+        if: env.ANTHROPIC_API_KEY != ''
+        run: uv run python -m rag.evals.red_team
