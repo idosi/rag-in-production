@@ -96,6 +96,15 @@ def test_cd_runs_only_after_ci_succeeded_on_main_and_never_on_push():
     assert "success" in wf["jobs"]["deploy"]["if"]  # workflow_run also fires when CI failed
 
 
+def test_cd_never_deploys_a_pull_request_or_a_fork():
+    # `branches: [main]` filters by branch NAME only: a fork PR from a branch called `main`
+    # passes it. The job must also require a push event, from this repository.
+    cond = " ".join(_deploy_workflow()["jobs"]["deploy"]["if"].split())
+    assert "github.event.workflow_run.event == 'push'" in cond
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in cond
+    assert "||" not in cond  # every check must hold, not just one of them
+
+
 def test_cd_ci_workflow_name_matches_what_deploy_waits_for():
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
     assert ci["name"] == "CI"
