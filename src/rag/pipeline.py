@@ -73,10 +73,12 @@ def build_pipeline() -> RAGPipeline:
     url = s.database_url.get_secret_value()
     # The Reconnector replaces the connection if the database suspended and closed it
     # (Neon does after 5 idle minutes, step 3d). It opens the first connection right here.
-    conn = Reconnector(lambda: connect(url))
-    # Idempotent. Here it adds the keyword-search column (step 2b) to an index
-    # built before that column existed, so no re-ingest is needed.
-    init_schema(conn.conn, s.embedding_dim)
+    conn = Reconnector(lambda: connect(url, read_only=s.db_read_only))
+    if not s.db_read_only:
+        # Idempotent. Here it adds the keyword-search column (step 2b) to an index
+        # built before that column existed, so no re-ingest is needed.
+        # A read-only API can't change the schema: `make ingest` (owner user) does it.
+        init_schema(conn.conn, s.embedding_dim)
     return RAGPipeline(
         retriever=build_retriever(
             ChunkStore(conn), FastEmbedEmbedder(s.embedding_model, s.embedding_dim)
