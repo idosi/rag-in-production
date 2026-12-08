@@ -1,0 +1,26 @@
+# EARLY warning: today's spend crossed 50% or 80% of the daily budget, BEFORE customers get
+# 503. Each level fires once per day (the shared counter tells exactly one instance).
+# Needs the rag_budget_warnings metric (metric_budget_warnings.yaml), then:
+#   gcloud alpha monitoring policies create --policy-from-file=monitoring/alert_budget_warning.yaml \
+#     --notification-channels=CHANNEL_NAME --project rag-ido-2026
+displayName: "rag-api: daily budget warning (50% / 80%)"
+combiner: OR
+conditions:
+  - displayName: a budget warning line in the last 10 minutes
+    conditionThreshold:
+      filter: >
+        metric.type="logging.googleapis.com/user/rag_budget_warnings"
+        resource.type="cloud_run_revision"
+      comparison: COMPARISON_GT
+      thresholdValue: 0
+      duration: 0s
+      aggregations:
+        # keep level_pct, so 50 and 80 are separate series (and separate incidents)
+        - {alignmentPeriod: 600s, perSeriesAligner: ALIGN_SUM, crossSeriesReducer: REDUCE_SUM, groupByFields: [metric.label.level_pct]}
+documentation:
+  mimeType: text/markdown
+  content: >
+    rag-api spent ${metric.label.level_pct}% of today's DAILY_BUDGET_USD (resets at 00:00 UTC).
+    Check `make report` for who is asking and whether the cache hit rate dropped.
+    At 100% new questions get 503 (alert_budget.yaml).
+alertStrategy: {autoClose: 1800s}

@@ -1,4 +1,5 @@
 # Any request refused because the daily budget is used up (503): customers get no answers.
+# This is the 100% alert; the 50% / 80% early warnings are in alert_budget_warning.yaml.
 #   gcloud logging metrics create rag_budget_rejections --log-filter='resource.type="cloud_run_revision"
 #     resource.labels.service_name="rag-api" jsonPayload.status=503'
 #   gcloud alpha monitoring policies create --policy-from-file=monitoring/alert_budget.yaml \

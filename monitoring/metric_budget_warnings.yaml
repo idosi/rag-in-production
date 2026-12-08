@@ -1,0 +1,20 @@
+# Log-based metric: one count per "budget_warning" line. guarded.py writes such a line when
+# the SHARED daily spend (step 3h, PgSpendTracker) crosses 50% or 80% of DAILY_BUDGET_USD.
+# 100% is not here: that is the existing 503 alert (alert_budget.yaml).
+#   gcloud logging metrics create rag_budget_warnings \
+#     --config-from-file=monitoring/metric_budget_warnings.yaml --project rag-ido-2026
+name: rag_budget_warnings
+description: rag-api daily spend crossed a warning level (50% or 80% of the daily budget)
+filter: >
+  resource.type="cloud_run_revision"
+  resource.labels.service_name="rag-api"
+  jsonPayload.event="budget_warning"
+metricDescriptor:
+  metricKind: DELTA
+  valueType: INT64
+  labels:
+    - key: level_pct
+      valueType: STRING
+      description: the warning level crossed, 50 or 80
+labelExtractors:
+  level_pct: EXTRACT(jsonPayload.level_pct)
